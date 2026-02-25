@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>NEON OVERDRIVE: CYBER JUNGLE</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Three.js & Post Processing -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <style>
+        :root {
+            --c-cyan: #00f3ff;
+            --c-magenta: #bc13fe;
+            --c-lime: #0aff0a;
+            --c-yellow: #fcee0a;
+            --c-bg: #010103;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: var(--c-bg);
+            font-family: 'Rajdhani', sans-serif;
+            cursor: none;
+            user-select: none;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* UI LAYER */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 2rem;
+            box-sizing: border-box;
+        }
+
+        /* HUD ELEMENTS */
+        .hud-panel {
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-left: 4px solid var(--c-cyan);
+            padding: 1rem 1.5rem;
+            border-radius: 2px;
+            clip-path: polygon(0 0, 100% 0, 95% 100%, 0% 100%);
+            transform: skewX(-10deg);
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.1);
+            min-width: 150px;
+        }
+
+        .hud-label {
+            font-size: 0.7rem;
+            color: rgba(255, 255, 255, 0.5);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 0.2rem;
+        }
+
+        .hud-value {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2rem;
+            font-weight: 900;
+            text-shadow: 0 0 10px currentColor;
+        }
+
+        .text-cyan { color: var(--c-cyan); }
+        .text-magenta { color: var(--c-magenta); }
+        .text-lime { color: var(--c-lime); }
+
+        /* COMBO METER */
+        #combo-container {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+        }
+        #combo-container.active { opacity: 1; }
+        
+        #combo-text {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 5rem;
+            font-weight: 900;
+            color: var(--c-yellow);
+            text-shadow: 0 0 20px var(--c-yellow), 0 0 40px var(--c-magenta);
+            transform: scale(0.5);
+            transition: transform 0.1s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            letter-spacing: -2px;
+        }
+        #combo-sub {
+            font-size: 1.5rem;
+            letter-spacing: 8px;
+            color: white;
+            text-transform: uppercase;
+            font-weight: 700;
+            text-shadow: 0 0 10px white;
+        }
+
+        /* CONTROLS HINT */
+        .controls-hint {
+            position: absolute;
+            bottom: 2rem;
+            right: 2rem;
+            text-align: right;
+            font-size: 0.9rem;
+            color: rgba(255,255,255,0.4);
+            line-height: 1.6;
+            background: rgba(0,0,0,0.5);
+            padding: 1rem;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .key {
+            display: inline-block;
+            padding: 2px 8px;
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 4px;
+            color: white;
+            font-weight: bold;
+            margin: 0 4px;
+            background: rgba(255,255,255,0.1);
+        }
+
+        /* CUSTOM CURSOR */
+        #cursor {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 60px;
+            height: 60px;
+            border: 2px solid var(--c-cyan);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%);
+            transition: width 0.1s, height 0.1s, border-color 0.1s;
+            box-shadow: 0 0 15px var(--c-cyan), inset 0 0 10px var(--c-cyan);
+            mix-blend-mode: screen;
+        }
+        #cursor::before, #cursor::after {
+            content: '';
+            position: absolute;
+            background: var(--c-cyan);
+        }
+        #cursor::before { top: 50%; left: -5px; width: 10px; height: 2px; transform: translateY(-50%); }
+        #cursor::after { left: 50%; top: -5px; width: 2px; height:10px; transform: translateX(-50%); }
+
+        #cursor-dot {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 6px;
+            height: 6px;
+            background: white;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 10000;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 10px white;
+        }
+        #cursor.click {
+            width: 50px;
+            height: 50px;
+            border-color: var(--c-magenta);
+            background: rgba(188, 19, 254, 0.1);
+            box-shadow: 0 0 20px var(--c-magenta);
+        }
+        #cursor.click::before, #cursor.click::after { background: var(--c-magenta); }
+
+        /* THE DRONE */
+        #drone-container {
+            position: fixed;
+            pointer-events: none;
+            z-index: 5000;
+            transition: transform 0.1s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            filter: drop-shadow(0 0 15px var(--c-cyan));
+            opacity: 0.9;
+            width: 200px;
+            height: 200px;
+        }
+        
+        /* START SCREEN */
+        #start-screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(10px);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+            cursor: default;
+        }
+        .btn-start {
+            background: transparent;
+            color: var(--c-cyan);
+            border: 2px solid var(--c-cyan);
+            padding: 1rem 4rem;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.5rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 0 20px var(--c-cyan);
+            text-shadow: 0 0 10px var(--c-cyan);
+            clip-path: polygon(10% 0, 100% 0, 100% 70%, 90% 100%, 0 100%, 0 30%);
+        }
+        .btn-start:hover {
+            background: var(--c-cyan);
+            color: black;
+            box-shadow: 0 0 50px var(--c-cyan);
+            transform: scale(1.05);
+        }
+
+        /* SCANLINES & VIGNETTE */
+        .scanlines {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.2) 50%, rgba(0,0,0,0.2));
+            background-size: 100% 3px;
+            pointer-events: none;
+            z-index: 9000;
+            opacity: 0.15;
+        }
+        
+        .vignette {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: radial-gradient(circle, transparent 40%, black 120%);
+            pointer-events: none;
+            z-index: 9001;
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- UI Overlay -->
+    <div id="ui-layer">
+        <div style="display: flex; justify-content: space-between; width: 100%;">
+            <div class="hud-panel">
+                <div class="hud-label">Дистанция</div>
+                <div class="hud-value text-cyan" id="score-val">0</div>
+            </div>
+            <div class="hud-panel" style="text-align: right; border-left: none; border-right: 4px solid var(--c-lime);">
+                <div class="hud-label">Множитель</div>
+                <div class="hud-value text-lime" id="multiplier-val">x1.0</div>
+            </div>
+        </div>
+
+        <div id="combo-container">
+            <div id="combo-text">FLOW STATE</div>
+            <div id="combo-sub">SYSTEM OVERLOAD</div>
+        </div>
+
+        <div class="controls-hint">
+            <div><span class="key">ЛКМ</span> УСКОРИТЬ (Boost)</div>
+            <div><span class="key">ПКМ</span> ЗАМЕДЛИТЬ (Brake)</div>
+            <div style="margin-top: 10px; font-size: 0.8em; color: var(--c-magenta); border-top: 1px solid rgba(255,255,255,0.1); padding-top:5px;">
+                *Комбо > 10 активирует Замедление Времени*
+            </div>
+        </div>
+    </div>
+
+    <!-- 3D Canvas -->
+    <div id="canvas-container"></div>
+
+    <!-- Visual Effects -->
+    <div class="scanlines"></div>
+    <div class="vignette"></div>
+    <div id="cursor"></div>
+    <div id="cursor-dot"></div>
+
+    <!-- The Cyber Drone -->
+    <div id="drone-container">
+        <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <linearGradient id="droneGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" style="stop-color:#00f3ff;stop-opacity:1" />
+                    <stop offset="100%" style="stop-color:#bc13fe;stop-opacity:1" />
+                </linearGradient>
+                <filter id="droneGlow">
+                    <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+                    <feMerge>
+                        <feMergeNode in="coloredBlur"/>
+                        <feMergeNode in="SourceGraphic"/>
+                    </feMerge>
+                </filter>
+            </defs>
+            
+            <!-- Main Body -->
+            <circle cx="100" cy="100" r="30" fill="#000" stroke="url(#droneGrad)" stroke-width="3" />
+            <circle cx="100" cy="100" r="10" fill="url(#droneGrad)" filter="url(#droneGlow)" />
+            
+            <!-- Arms -->
+            <path d="M100,100 L40,60" stroke="#333" stroke-width="4" />
+            <path d="M100,100 L160,60" stroke="#333" stroke-width="4" />
+            <path d="M100,100 L40,140" stroke="#333" stroke-width="4" />
+            <path d="M100,100 L160,140" stroke="#333" stroke-width="4" />
+            
+            <!-- Rotors -->
+            <circle cx="40" cy="60" r="25" fill="none" stroke="rgba(0, 243, 255, 0.5)" stroke-width="2" stroke-dasharray="4 2">
+                <animateTransform attributeName="transform" type="rotate" from="0 40 60" to="360 40 60" dur="0.5s" repeatCount="indefinite"/>
+            </circle>
+            <circle cx="160" cy="60" r="25" fill="none" stroke="rgba(0, 243, 255, 0.5)" stroke-width="2" stroke-dasharray="4 2">
+                <animateTransform attributeName="transform" type="rotate" from="0 160 60" to="360 160 60" dur="0.5s" repeatCount="indefinite"/>
+            </circle>
+            <circle cx="40" cy="140" r="25" fill="none" stroke="rgba(188, 19, 254, 0.5)" stroke-width="2" stroke-dasharray="4 2">
+                <animateTransform attributeName="transform" type="rotate" from="0 40 140" to="360 40 140" dur="0.5s" repeatCount="indefinite"/>
+            </circle>
+            <circle cx="160" cy="140" r="25" fill="none" stroke="rgba(188, 19, 254, 0.5)" stroke-width="2" stroke-dasharray="4 2">
+                <animateTransform attributeName="transform" type="rotate" from="0 160 140" to="360 160 140" dur="0.5s" repeatCount="indefinite"/>
+            </circle>
+
+            <!-- Targeting Laser -->
+            <line x1="100" y1="100" x2="100" y2="180" stroke="var(--c-cyan)" stroke-width="1" opacity="0.5" />
+            <circle cx="100" cy="180" r="5" fill="var(--c-cyan)" opacity="0.8" filter="url(#droneGlow)" />
+        </svg>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="start-screen">
+        <h1 style="font-family: 'Orbitron'; font-size: 5rem; color: white; text-shadow: 0 0 30px var(--c-magenta), 0 0 60px var(--c-cyan); margin-bottom: 1rem; letter-spacing: -2px;">NEON OVERDRIVE</h1>
+        <p style="color: var(--c-cyan); letter-spacing: 6px; margin-bottom: 3rem; font-weight: 700;">CYBER JUNGLE ZONE</p>
+        <button class="btn-start" id="start-btn">CONNECT NEURAL LINK</button>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+        // --- CONFIGURATION ---
+        const CONFIG = {
+            laneCount: 4,
+            laneWidth: 3.5,
+            spawnRate: 1200,
+            baseSpeed: 50,
+            colors: [0x00f3ff, 0xff00ff, 0x39ff14, 0xfff01f],
+            fogColor: 0x010103,
+            decorCount: 400 // Increased for density
+        };
+
+        // --- STATE ---
+        const state = {
+            score: 0,
+            multiplier: 1.0,
+            combo: 0,
+            lastClickTime: 0,
+            isPlaying: false,
+            flowState: false,
+            timeScale: 1.0,
+            distanceTraveled: 0
+        };
+
+        // --- THREE.JS SETUP ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(CONFIG.fogColor);
+        scene.fog = new THREE.FogExp2(CONFIG.fogColor, 0.015);
+
+        const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 200);
+        camera.position.set(0, 4, 14);
+        camera.lookAt(0, 0, -30);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); 
+        renderer.toneMapping = THREE.ReinhardToneMapping;
+        container.appendChild(renderer.domElement);
+
+        // --- POST PROCESSING ---
+        const renderScene = new RenderPass(scene, camera);
+        const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.8, 0.5, 0.85);
+        bloomPass.threshold = 0.15;
+        bloomPass.strength = 1.5; 
+        bloomPass.radius = 0.6;
+
+        const composer = new EffectComposer(renderer);
+        composer.addPass(renderScene);
+        composer.addPass(bloomPass);
+
+        // --- LIGHTING ---
+        const ambientLight = new THREE.AmbientLight(0x404040, 1.5);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
+        dirLight.position.set(10, 20, 10);
+        scene.add(dirLight);
+
+        // --- ENVIRONMENT ---
+        // Grid Floor
+        const gridHelper = new THREE.GridHelper(400, 100, 0xbc13fe, 0x111111);
+        gridHelper.position.y = -1;
+        scene.add(gridHelper);
+
+        // Reflective Floor
+        const planeGeo = new THREE.PlaneGeometry(400, 400);
+        const planeMat = new THREE.MeshStandardMaterial({ 
+            color: 0x050505, 
+            roughness: 0.05, 
+            metalness: 0.9 
+        });
+        const floor = new THREE.Mesh(planeGeo, planeMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = -1.01;
+        scene.add(floor);
+
+        // Retro Sun
+        const sunGeo = new THREE.CircleGeometry(25, 32);
+        const sunMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, fog: false });
+        const sun = new THREE.Mesh(sunGeo, sunMat);
+        sun.position.set(0, 15, -90);
+        scene.add(sun);
+        
+        const sunGlowMat = new THREE.SpriteMaterial({ color: 0xff00ff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending });
+        const sunGlow = new THREE.Sprite(sunGlowMat);
+        sunGlow.position.set(0, 15, -89);
+        sunGlow.scale.set(70, 70, 1);
+        scene.add(sunGlow);
+
+        // --- DECORATION GENERATION (Trees, Palms, Rocks) ---
+        // We use a mix of geometries for variety
+        const decorGeometries = [
+            new THREE.ConeGeometry(1.5, 6, 5), // Pine Tree
+            new THREE.CylinderGeometry(0.5, 0.5, 8, 6), // Trunk
+            new THREE.DodecahedronGeometry(1.5), // Rock/Bush
+            new THREE.CylinderGeometry(1, 0.2, 4, 5) // Palm Trunk
+        ];
+
+        const decorMat = new THREE.MeshStandardMaterial({
+            color: 0x111111,
+            roughness: 0.4,
+            metalness: 0.1,
+            emissive: 0x000000
+        });
+
+        const decorMesh = new THREE.InstancedMesh(decorGeometries[0], decorMat, CONFIG.decorCount);
+        const dummy = new THREE.Object3D();
+        const decorData = [];
+
+        for (let i = 0; i < CONFIG.decorCount; i++) {
+            // Pick random geometry
+            const geoIndex = Math.floor(Math.random() * decorGeometries.length);
+            // Switch geometry for this instance (simplified: we just use one mesh but scale/rotate differently)
+            // For true variety in InstancedMesh, we'd need to merge geometries or use multiple meshes.
+            // Here we will use multiple InstancedMeshes for different types for better visuals.
+        }
+        scene.add(decorMesh);
+
+        // Let's create specific InstancedMeshes for Trees, Palms, and Rocks
+        const treeGeo = new THREE.ConeGeometry(1.5, 6, 6);
+        const treeMat = new THREE.MeshStandardMaterial({ color: 0x0aff0a, emissive: 0x003300, emissiveIntensity: 0.5 });
+        const trees = new THREE.InstancedMesh(treeGeo, treeMat, 150);
+        
+        const palmGeo = new THREE.CylinderGeometry(0.2, 0.4, 5, 6);
+        const palmMat = new THREE.MeshStandardMaterial({ color: 0x39ff14, emissive: 0x003300 });
+        const palms = new THREE.InstancedMesh(palmGeo, palmMat, 100);
+        
+        const rockGeo = new THREE.DodecahedronGeometry(1.5);
+        const rockMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.8 });
+        const rocks = new THREE.InstancedMesh(rockGeo, rockMat, 150);
+
+        const allDecors = [
+            { mesh: trees, count: 150, type: 'tree' },
+            { mesh: palms, count: 100, type: 'palm' },
+            { mesh: rocks, count: 150, type: 'rock' }
+        ];
+
+        allDecors.forEach(group => {
+            for (let i = 0; i < group.count; i++) {
+                const side = Math.random() > 0.5 ? 1 : -1;
+                // Ensure they are outside the road lanes (road is approx -7 to 7 width)
+                const minDist = 10;
+                const xPos = side * (minDist + Math.random() * 30);
+                const zPos = -Math.random() * 200;
+                
+                let height = 1;
+                let rotY = Math.random() * Math.PI * 2;
+                let rotX = 0;
+                let rotZ = 0;
+                let scale = 1 + Math.random();
+
+                if(group.type === 'tree') {
+                    height = 4 + Math.random() * 4;
+                    scale = 1;
+                } else if (group.type === 'palm') {
+                    height = 5 + Math.random() * 3;
+                    rotZ = (Math.random() - 0.5) * 0.5; // Lean
+                } else {
+                    scale = 0.5 + Math.random() * 1.5;
+                    rotY = Math.random() * Math.PI;
+                }
+
+                dummy.position.set(xPos, -1 + (group.type === 'rock' ? scale/2 : height/2), zPos);
+                dummy.rotation.set(rotX, rotY, rotZ);
+                dummy.scale.set(scale, group.type === 'rock' ? scale : height, scale);
+                dummy.updateMatrix();
+                group.mesh.setMatrixAt(i, dummy.matrix);
+
+                // Store data for animation
+                group.mesh.userData.data = group.mesh.userData.data || [];
+                group.mesh.userData.data.push({
+                    baseX: xPos,
+                    baseZ: zPos,
+                    height: height,
+                    scale: scale,
+                    rotY: rotY,
+                    rotZ: rotZ,
+                    type: group.type
+                });
+            }
+            scene.add(group.mesh);
+        });
+
+        // --- GAME OBJECTS ---
+        const cars = [];
+        const carGeo = new THREE.BoxGeometry(2, 1, 4.5);
+        
+        function createCarMaterial(color) {
+            return new THREE.MeshStandardMaterial({
+                color: color,
+                emissive: color,
+                emissiveIntensity: 0.6,
+                roughness: 0.1,
+                metalness: 0.9
+            });
+        }
+
+        // Particle System
+        const particleCount = 500;
+        const pGeo = new THREE.BufferGeometry();
+        const pPos = new Float32Array(particleCount * 3);
+        const pVel = new Float32Array(particleCount * 3);
+        const pLife = new Float32Array(particleCount);
+        const pColor = new Float32Array(particleCount * 3);
+        
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+        pGeo.setAttribute('color', new THREE.BufferAttribute(pColor, 3));
+        
+        const pMat = new THREE.PointsMaterial({
+            size: 0.15,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.8,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const particleSystem = new THREE.Points(pGeo, pMat);
+        scene.add(particleSystem);
+
+        let activeParticles = 0;
+
+        function spawnParticles(pos, colorHex, count = 20) {
+            const color = new THREE.Color(colorHex);
+            for(let i=0; i<count; i++) {
+                if(activeParticles >= particleCount) break;
+                const idx = activeParticles;
+                pPos[idx*3] = pos.x;
+                pPos[idx*3+1] = pos.y;
+                pPos[idx*3+2] = pos.z;
+                
+                pVel[idx*3] = (Math.random() - 0.5) * 15;
+                pVel[idx*3+1] = (Math.random() - 0.5) * 15;
+                pVel[idx*3+2] = (Math.random() - 0.5) * 15;
+                
+                pLife[idx] = 1.0;
+                
+                pColor[idx*3] = color.r;
+                pColor[idx*3+1] = color.g;
+                pColor[idx*3+2] = color.b;
+                
+                activeParticles++;
+            }
+            pGeo.attributes.position.needsUpdate = true;
+            pGeo.attributes.color.needsUpdate = true;
+        }
+
+        function updateParticles(dt) {
+            const positions = particleSystem.geometry.attributes.position.array;
+            const colors = particleSystem.geometry.attributes.color.array;
+            
+            for(let i=0; i<activeParticles; i++) {
+                pLife[i] -= dt * 1.5;
+                if(pLife[i] <= 0) {
+                    activeParticles--;
+                    if(i < activeParticles) {
+                        const last = activeParticles;
+                        for(let k=0; k<3; k++) {
+                            positions[i*3+k] = positions[last*3+k];
+                            pVel[i*3+k] = pVel[last*3+k];
+                            colors[i*3+k] = colors[last*3+k];
+                        }
+                        i--;
+                    }
+                    continue;
+                }
+
+                positions[i*3] += pVel[i*3] * dt;
+                positions[i*3+1] += pVel[i*3+1] * dt;
+                positions[i*3+2] += pVel[i*3+2] * dt;
+                
+                pVel[i*3+1] -= 20 * dt; 
+                pVel[i*3] *= 0.92; 
+                pVel[i*3+2] *= 0.92;
+            }
+            particleSystem.geometry.attributes.position.needsUpdate = true;
+            particleSystem.geometry.attributes.color.needsUpdate = true;
+            pMat.opacity = activeParticles > 0 ? 0.9 : 0;
+        }
+
+        class Car {
+            constructor(laneIndex) {
+                this.laneIndex = laneIndex;
+                this.color = CONFIG.colors[Math.floor(Math.random() * CONFIG.colors.length)];
+                this.mesh = new THREE.Mesh(carGeo, createCarMaterial(this.color));
+                
+                const xPos = (laneIndex - (CONFIG.laneCount-1)/2) * CONFIG.laneWidth;
+                this.mesh.position.set(xPos, -0.5, -120);
+                
+                // Details
+                const tailGeo = new THREE.BoxGeometry(1.8, 0.3, 0.2);
+                const tailMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+                const tail = new THREE.Mesh(tailGeo, tailMat);
+                tail.position.set(0, 0, 2.2);
+                this.mesh.add(tail);
+
+                // Headlights
+                const hlGeo = new THREE.BoxGeometry(0.5, 0.3, 0.2);
+                const hlMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+                const hlL = new THREE.Mesh(hlGeo, hlMat); hlL.position.set(-0.6, 0, -2.2);
+                const hlR = new THREE.Mesh(hlGeo, hlMat); hlR.position.set(0.6, 0, -2.2);
+                this.mesh.add(hlL);
+                this.mesh.add(hlR);
+
+                // Dynamic Lights
+                this.lightL = new THREE.SpotLight(0xffffff, 3, 30, 0.4, 0.5, 1);
+                this.lightL.position.set(-0.6, 0.5, -2);
+                this.lightL.target.position.set(-0.6, 0, -30);
+                this.mesh.add(this.lightL);
+                this.mesh.add(this.lightL.target);
+
+                this.lightR = new THREE.SpotLight(0xffffff, 3, 30, 0.4, 0.5, 1);
+                this.lightR.position.set(0.6, 0.5, -2);
+                this.lightR.target.position.set(0.6, 0, -30);
+                this.mesh.add(this.lightR);
+                this.mesh.add(this.lightR.target);
+
+                this.mesh.userData = { isCar: true, parent: this };
+                this.speed = CONFIG.baseSpeed + Math.random() * 15;
+                this.baseSpeed = this.speed;
+                
+                scene.add(this.mesh);
+            }
+
+            update(dt) {
+                this.mesh.position.z += this.speed * dt * state.timeScale;
+                this.mesh.position.y = -0.5 + Math.sin(Date.now() * 0.015 + this.mesh.position.z) * 0.05;
+
+                if (this.mesh.position.z > 20) {
+                    this.destroy();
+                    return false;
+                }
+                return true;
+            }
+
+            boost() {
+                this.speed = this.baseSpeed * 3;
+                this.mesh.scale.set(1.15, 1.15, 1.15);
+                spawnParticles(this.mesh.position, this.color, 15);
+                setTimeout(() => {
+                    if(this.mesh) {
+                        this.speed = this.baseSpeed;
+                        this.mesh.scale.set(1, 1, 1);
+                    }
+                }, 400);
+            }
+
+            brake() {
+                this.speed = this.baseSpeed * 0.2;
+                spawnParticles(this.mesh.position, 0xff0000, 15);
+                setTimeout(() => {
+                    if(this.mesh) this.speed = this.baseSpeed;
+                }, 600);
+            }
+
+            destroy() {
+                scene.remove(this.mesh);
+            }
+        }
+
+        // --- INPUT HANDLING ---
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const cursorEl = document.getElementById('cursor');
+        const cursorDot = document.getElementById('cursor-dot');
+        const droneEl = document.getElementById('drone-container');
+
+        function updateCursor(x, y) {
+            cursorEl.style.left = x + 'px';
+            cursorEl.style.top = y + 'px';
+            cursorDot.style.left = x + 'px';
+            cursorDot.style.top = y + 'px';
+
+            // Drone Logic: Follow cursor smoothly
+            // We map screen coordinates to a translation relative to center
+            const centerX = window.innerWidth / 2;
+            const centerY = window.innerHeight / 2;
+            
+            const offsetX = (x - centerX) * 0.5;
+            const offsetY = (y - centerY) * 0.5;
+
+            droneEl.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+        }
+
+        document.addEventListener('mousemove', (e) => {
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            updateCursor(e.clientX, e.clientY);
+        });
+
+        document.addEventListener('mousedown', (e) => {
+            if(!state.isPlaying) return;
+            cursorEl.classList.add('click');
+            
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(scene.children, true);
+
+            let hitCar = false;
+            for (let i = 0; i < intersects.length; i++) {
+                let obj = intersects[i].object;
+                while(obj.parent && obj.parent !== scene) {
+                    if(obj.userData.isCar) {
+                        obj = obj.parent;
+                        break;
+                    }
+                    obj = obj.parent;
+                }
+
+                if (obj.userData.isCar) {
+                    handleCarClick(obj.userData.parent, e.button);
+                    hitCar = true;
+                    break;
+                }
+            }
+        });
+
+        document.addEventListener('mouseup', () => cursorEl.classList.remove('click'));
+        document.addEventListener('contextmenu', e => e.preventDefault());
+
+        function handleCarClick(carObj, button) {
+            const now = Date.now();
+            if (now - state.lastClickTime < 600) state.combo++;
+            else state.combo = 1;
+            state.lastClickTime = now;
+
+            if (state.combo >= 10 && !state.flowState) activateFlowState();
+
+            if (button === 0) {
+                carObj.boost();
+                addScore(100 * state.multiplier);
+                spawnParticles(carObj.mesh.position, 0x00f3ff, 20);
+            } else {
+                carObj.brake();
+                addScore(50 * state.multiplier);
+                spawnParticles(carObj.mesh.position, 0xff0000, 20);
+            }
+            updateUI();
+        }
+
+        function activateFlowState() {
+            state.flowState = true;
+            state.timeScale = 0.15; 
+            bloomPass.strength = 3.0;
+            camera.fov = 80; 
+            camera.updateProjectionMatrix();
+            
+            const comboContainer = document.getElementById('combo-container');
+            comboContainer.classList.add('active');
+            
+            setTimeout(() => {
+                state.flowState = false;
+                state.timeScale = 1.0;
+                bloomPass.strength = 1.5;
+                camera.fov = 65;
+                camera.updateProjectionMatrix();
+                comboContainer.classList.remove('active');
+                state.combo = 0;
+                state.multiplier = 1.0;
+                updateUI();
+            }, 4000);
+        }
+
+        function addScore(points) {
+            state.score += Math.floor(points);
+            state.multiplier = Math.min(5.0, 1 + (state.combo * 0.2));
+        }
+
+        function updateUI() {
+            document.getElementById('score-val').innerText = state.score;
+            document.getElementById('multiplier-val').innerText = 'x' + state.multiplier.toFixed(1);
+            
+            const comboText = document.getElementById('combo-text');
+            if(state.combo > 1) {
+                comboText.innerText = state.combo + " COMBO";
+                comboText.style.transform = `scale(${1 + state.combo * 0.1})`;
+                comboText.style.color = state.combo > 5 ? 'var(--c-magenta)' : 'var(--c-yellow)';
+            }
+        }
+
+        // --- GAME LOOP ---
+        let lastTime = 0;
+        let spawnTimer = 0;
+        let cityOffset = 0;
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min((time - lastTime) / 1000, 0.1);
+            lastTime = time;
+
+            if (!state.isPlaying) {
+                composer.render();
+                return;
+            }
+
+            // Spawn Cars
+            spawnTimer += dt * 1000 * state.timeScale;
+            const currentSpawnRate = Math.max(400, CONFIG.spawnRate - (state.score / 20));
+            
+            if (spawnTimer > currentSpawnRate) {
+                const lane = Math.floor(Math.random() * CONFIG.laneCount);
+                cars.push(new Car(lane));
+                spawnTimer = 0;
+            }
+
+            // Update Cars
+            for (let i = cars.length - 1; i >= 0; i--) {
+                const alive = cars[i].update(dt);
+                if (!alive) {
+                    cars[i].destroy();
+                    cars.splice(i, 1);
+                }
+            }
+
+            // Update Environment (Infinite Runner Logic)
+            const envSpeed = CONFIG.baseSpeed * 0.8 * state.timeScale;
+            cityOffset += envSpeed * dt;
+            
+            if(cityOffset > 20) cityOffset = 0;
+            
+            gridHelper.position.z = cityOffset;
+            floor.position.z = cityOffset;
+
+            // Animate Decorations
+            allDecors.forEach(group => {
+                const dataArr = group.mesh.userData.data;
+                if(!dataArr) return;
+
+                for(let i=0; i<group.count; i++) {
+                    const data = dataArr[i];
+                    data.baseZ += envSpeed * (1 + (data.type === 'tree' ? 0.2 : 0)) * dt;
+                    
+                    if(data.baseZ > 20) {
+                        data.baseZ = -150 - Math.random() * 50;
+                        // Randomize X again for variety on loop
+                        const side = Math.random() > 0.5 ? 1 : -1;
+                        data.baseX = side * (10 + Math.random() * 30);
+                    }
+
+                    let height = data.height;
+                    if(group.type === 'palm') {
+                        // Sway animation
+                        const sway = Math.sin(time * 0.002 + data.baseX) * 0.2;
+                        dummy.rotation.set(0, data.rotY, data.rotZ + sway);
+                    } else {
+                        dummy.rotation.set(0, data.rotY, data.rotZ);
+                    }
+
+                    dummy.position.set(data.baseX, -1 + (group.type === 'rock' ? data.scale/2 : height/2), data.baseZ);
+                    dummy.scale.set(data.scale, group.type === 'rock' ? data.scale : height, data.scale);
+                    dummy.updateMatrix();
+                    group.mesh.setMatrixAt(i, dummy.matrix);
+                }
+                group.mesh.instanceMatrix.needsUpdate = true;
+            });
+
+            updateParticles(dt);
+            composer.render();
+        }
+
+        // --- INITIALIZATION ---
+        document.getElementById('start-btn').addEventListener('click', () => {
+            document.getElementById('start-screen').style.display = 'none';
+            state.isPlaying = true;
+            lastTime = performance.now();
+            animate(lastTime);
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+</html>
